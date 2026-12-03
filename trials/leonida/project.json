@@ -1,0 +1,21 @@
+{
+  "master": "Leonida_Map_Poster_Printable.jpg",
+  "source_language": "en",
+  "target_language": "zh-Hans",
+  "context": {
+    "subject": "《侠盗猎车手 VI》（GTA VI）雷奥奈达州地图海报",
+    "references": [
+      "游戏内简体中文地名（用户提供）",
+      "Rockstar Games 官网简体中文页",
+      "gta6map.io 简体中文版（爱好者站点，非官方）"
+    ],
+    "notes": "Vice 译作“罪恶”，Key 译作“礁岛”，Keys 译作“礁岛群”"
+  },
+  "keep_rules": ["缩写不译", "右下角州徽和标题不动"],
+  "review_confirmed": "2026-12-03，译名由用户在原项目中逐轮确认",
+  "exports": [
+    {"name": "Leonida_Map_Poster_Printable_zh_CMYK.tif"},
+    {"name": "Leonida_Map_Poster_Printable_zh_sRGB.png", "profile": "sRGB"},
+    {"name": "Leonida_Map_Poster_zh.jpg", "profile": "sRGB", "size": [4000, 5472], "quality": 88}
+  ]
+}

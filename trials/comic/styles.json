@@ -1,0 +1,17 @@
+{
+  "dialog": {
+    "font": "/System/Library/AssetsV2/com_apple_MobileAsset_Font7/b86e58f38fd21e9782e70a104676f1655e72ebab.asset/AssetData/Yuanti.ttc",
+    "font_index": 2,
+    "k": 1.45,
+    "mode": "container",
+    "line_height": 1.2,
+    "grow": 3
+  },
+  "title": {
+    "font": "/System/Library/AssetsV2/com_apple_MobileAsset_Font7/f7f6b250e97c182e68ac53a2b359ec44548878b9.asset/AssetData/Lantinghei.ttc",
+    "font_index": 2,
+    "k": 1.0,
+    "grow": 3,
+    "detect": {"window": 91}
+  }
+}

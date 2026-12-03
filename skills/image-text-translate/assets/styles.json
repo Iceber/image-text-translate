@@ -1,0 +1,17 @@
+{
+  "label": {
+    "font": "",
+    "font_index": 0,
+    "k": 1.3,
+    "polarity": "dark"
+  },
+  "paragraph": {
+    "font": "",
+    "font_index": 0,
+    "k": 1.0,
+    "polarity": "dark",
+    "mode": "container",
+    "align": "center",
+    "line_height": 1.2
+  }
+}

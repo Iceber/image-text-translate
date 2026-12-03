@@ -1,0 +1,163 @@
+{
+  "county": {
+    "font": "/System/Library/Fonts/Hiragino Sans GB.ttc",
+    "font_index": 2,
+    "k": 1.14,
+    "polarity": "light",
+    "detect": {
+      "min": [
+        228,
+        228,
+        228
+      ]
+    },
+    "erase": "inpaint",
+    "grow": 8,
+    "shadow_grow": 10,
+    "pad": 12,
+    "track": 0.08,
+    "spread": [
+      0.86,
+      0.06,
+      0.42
+    ],
+    "dark": [
+      12,
+      40,
+      36
+    ],
+    "shadow": [
+      6,
+      6,
+      4.518209536573018,
+      0.75
+    ]
+  },
+  "city": {
+    "font": "/System/Library/AssetsV2/com_apple_MobileAsset_Font7/b86e58f38fd21e9782e70a104676f1655e72ebab.asset/AssetData/Yuanti.ttc",
+    "font_index": 2,
+    "k": 1.38,
+    "polarity": "light",
+    "detect": {
+      "min": [
+        228,
+        228,
+        228
+      ]
+    },
+    "erase": "inpaint",
+    "grow": 8,
+    "shadow_grow": 8,
+    "pad": 12,
+    "track": 0.03,
+    "dark": [
+      20,
+      36,
+      36
+    ],
+    "stroke": 4,
+    "stroke_opacity": 0.5,
+    "stroke_blur": 2.6698510897931467,
+    "shadow": [
+      4,
+      4,
+      3.2859705720531034,
+      0.7
+    ]
+  },
+  "small": {
+    "font": "/System/Library/Fonts/Hiragino Sans GB.ttc",
+    "font_index": 2,
+    "k": 1.3,
+    "polarity": "light",
+    "detect": {
+      "min": [
+        186,
+        196,
+        130
+      ],
+      "max": [
+        255,
+        255,
+        232
+      ],
+      "linear": [
+        [
+          1,
+          1,
+          -2,
+          16
+        ]
+      ]
+    },
+    "erase": "inpaint",
+    "grow": 6,
+    "shadow_grow": 6,
+    "pad": 10,
+    "track": 0.03,
+    "dark": [
+      24,
+      44,
+      36
+    ],
+    "stroke": 4,
+    "stroke_opacity": 0.85,
+    "stroke_blur": 1.2322389645199137,
+    "shadow": [
+      2,
+      4,
+      2.0537316075331895,
+      0.6
+    ]
+  },
+  "poi": {
+    "font": "/System/Library/AssetsV2/com_apple_MobileAsset_Font7/3419f2a427639ad8c8e139149a287865a90fa17e.asset/AssetData/PingFang.ttc",
+    "font_index": 11,
+    "k": 1.45,
+    "polarity": "light",
+    "detect": {
+      "min": [
+        178,
+        188,
+        205
+      ]
+    },
+    "erase": "inpaint",
+    "grow": 6,
+    "shadow_grow": 4,
+    "pad": 8,
+    "track": 0.02,
+    "dark": [
+      36,
+      36,
+      64
+    ],
+    "stroke": 4,
+    "stroke_opacity": 0.6,
+    "stroke_blur": 1.8483584467798706,
+    "shadow": [
+      2,
+      2,
+      2.0537316075331895,
+      0.5
+    ]
+  },
+  "water": {
+    "font": "/System/Library/AssetsV2/com_apple_MobileAsset_Font7/54a2ad3dac6cac875ad675d7d273dc425010a877.asset/AssetData/Kaiti.ttc",
+    "font_index": 3,
+    "k": 1.5,
+    "polarity": "dark",
+    "detect": {
+      "window": 43,
+      "delta": 14
+    },
+    "erase": "inpaint",
+    "grow": 4,
+    "shadow_grow": 0,
+    "pad": 10,
+    "track": 0.04,
+    "drop_border": false,
+    "follow_angle": true,
+    "shear": 0.18
+  }
+}

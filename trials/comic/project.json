@@ -1,0 +1,13 @@
+{
+  "master": "73b75682-ed24-47c0-b7f3-74e57b4f4938.png",
+  "source_language": "en",
+  "target_language": "zh-Hans",
+  "context": {
+    "subject": "《ONE PIECE》（航海王／海贼王）第 3 话开头，英文版，角色名写作 Zolo（即 Zoro）",
+    "references": ["中文维基百科“罗罗亚·佐罗”条目（各地译名对照）"],
+    "notes": "作品和章节已由用户确认；人名用户指定为“罗罗诺亚·索隆”，称号“海贼猎人”"
+  },
+  "keep_rules": [],
+  "exports": [],
+  "review_confirmed": "2026-12-03，用户在对话中逐项答复：背景正确、人名用罗罗诺亚·索隆、标题翻译"
+}
