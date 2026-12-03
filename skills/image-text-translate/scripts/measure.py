@@ -4,21 +4,25 @@
 # ///
 """Glyph height of the original text of every item, from the same text masks the eraser uses.
 
-usage: measure.py PROJECT [--write] [--force]   --write fills glyph_px of items that have none, --force replaces all
 Latin text gives the capital height, CJK text the full height of the line.
 Thin small text reads too tall here; check a few per style with `view.py ruler` and correct by hand.
 """
+import argparse
 import json
 import math
 import os
-import sys
 
 import cv2
 import numpy as np
 
 from common import detect, load, open_master, padded
 
-root = sys.argv[1].rstrip("/")
+ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+ap.add_argument("project")
+ap.add_argument("--write", action="store_true", help="fill glyph_px of the items that have none")
+ap.add_argument("--force", action="store_true", help="with --write, replace every glyph_px")
+args = ap.parse_args()
+root = args.project
 conf, items, styles = load(root)
 _, _, rgb = open_master(root, conf)
 gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
@@ -63,8 +67,8 @@ for it in items:
     px = float(np.median(found)) if found else None
     note = "no text found" if not found else "lines differ" if max(found) > 1.25 * min(found) else ""
     print(f"{it['id']:4d} {it['style']:10s} now={it.get('glyph_px')} measured={px} lines={lines} {it['source'][:28]} {note}")
-    if "--write" in sys.argv and px and ("--force" in sys.argv or not it.get("glyph_px")):
+    if args.write and px and (args.force or not it.get("glyph_px")):
         it["glyph_px"] = px
-if "--write" in sys.argv:
+if args.write:
     with open(os.path.join(root, "items.json"), "w", encoding="utf-8") as f:
         f.write("[\n" + ",\n".join(json.dumps(x, ensure_ascii=False) for x in items) + "\n]\n")

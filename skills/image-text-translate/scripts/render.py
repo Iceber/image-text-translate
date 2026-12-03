@@ -2,13 +2,8 @@
 # requires-python = ">=3.12"
 # dependencies = ["numpy==2.5.5", "pillow==13.0.0", "opencv-python-headless==5.1.0.95", "torch==2.15.0"]
 # ///
-"""Erase the listed text on the master and redraw the translations in the master's own colour space.
-
-usage: render.py PROJECT            full build
-       render.py PROJECT --changed  only redraw items whose translation or layout changed since the last build
-       render.py PROJECT --fit      report how each translation would fit, without touching anything (run before the review)
-       render.py PROJECT --fit ID TEXT [WIDEN]  the same for one item with a candidate text and total widening, to size up options
-"""
+"""Erase the listed text on the master and redraw the translations in the master's own colour space."""
+import argparse
 import hashlib
 import io
 import json
@@ -22,6 +17,7 @@ import numpy as np
 from PIL import Image, ImageCms, ImageDraw, ImageFilter, ImageFont, JpegImagePlugin
 
 from common import SRGB_ICC, detect, load, open_master, padded
+from items import problems
 
 HOME = os.environ.get("ITT_HOME") or os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "image-text-translate")
 NO_LINE_START = set("，。、；：！？）」』》〉】…—,.;:!?)]}%")
@@ -468,17 +464,29 @@ def save(arr, src, path, like_master=False):
 
 
 def main():
-    root = sys.argv[1].rstrip("/")
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("project")
+    ap.add_argument("--changed", action="store_true", help="only redraw the items whose translation or layout changed since the last build")
+    ap.add_argument("--fit", nargs="*", metavar="ARG",
+                    help="build nothing, report how each translation would fit (run before the review); "
+                         "with ID TEXT [WIDEN], report that item with a candidate text and a total widening, to size up options")
+    args = ap.parse_args()
+    if args.fit and len(args.fit) not in (2, 3):
+        ap.error("--fit takes no arguments, or ID TEXT [WIDEN]")
+    root = args.project
     conf, items, styles = load(root)
-    if "--fit" in sys.argv[2:]:
-        if len(sys.argv) > 4:  # try a candidate text, optionally with a widening, on one item
-            items = [dict(it, target=sys.argv[4].replace("\\n", "\n"),
-                          layout={**it.get("layout", {}), "widen": {"right": int(sys.argv[5]) if len(sys.argv) > 5 else 0}})
-                     for it in items if it["id"] == int(sys.argv[3])]
+    if args.fit is not None:
+        if args.fit:
+            ident, text, widen = (args.fit + ["0"])[:3]
+            items = [dict(it, target=text.replace("\\n", "\n"), layout={**it.get("layout", {}), "widen": {"right": int(widen)}})
+                     for it in items if it["id"] == int(ident)]
         fit_report(items, styles, open_master(root, conf)[2].copy())
         return
     if not conf.get("review_confirmed"):
         sys.exit("the user has not confirmed the item list yet: record the confirmation as review_confirmed in project.json first")
+    errors, _ = problems(root, conf, items, styles)
+    if errors:
+        sys.exit("\n".join(["the project has errors, nothing was built:"] + errors))
     work = os.path.join(root, "work")
     os.makedirs(os.path.join(work, "lama_cache"), exist_ok=True)
     os.makedirs(os.path.join(root, "out"), exist_ok=True)
@@ -498,7 +506,7 @@ def main():
         return json.dumps([it["target"], it.get("glyph_px"), it.get("layout")], ensure_ascii=False, sort_keys=True)
 
     state = json.load(open(paths["state"], encoding="utf-8")) if os.path.exists(paths["state"]) else {}
-    if "--changed" in sys.argv[2:] and state.get("key") == key:
+    if args.changed and state.get("key") == key:
         erased, result = (np.asarray(Image.open(paths[n])).reshape(native.shape).copy() for n in ("erased", "result"))
         owner = np.asarray(Image.open(paths["owner"])).copy()
         plans = {int(k): v for k, v in state["plans"].items()}
@@ -509,7 +517,7 @@ def main():
             print("nothing to redraw")
             return
     else:
-        if "--changed" in sys.argv[2:]:
+        if args.changed:
             print("boxes, styles or the set of translated items changed -> full build")
         img = base.copy()
         plans, sels = erase_all(todo, styles, img, os.path.join(work, "lama_cache"))

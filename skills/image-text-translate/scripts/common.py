@@ -27,6 +27,15 @@ def load(root):
     return read("project.json"), read("items.json"), styles
 
 
+def result_path(root):
+    """The lossless result of the last build; exits when nothing has been built yet."""
+    for ext in (".tif", ".png"):
+        path = os.path.join(root, "work", "result" + ext)
+        if os.path.exists(path):
+            return path
+    sys.exit(f"nothing built in {root} yet: run render.py first")
+
+
 def open_master(root, conf):
     """The master, its pixels as stored (H, W, C) and an RGB view of them for detection and inpainting."""
     path = os.path.join(root, conf["master"])

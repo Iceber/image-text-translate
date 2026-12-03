@@ -4,21 +4,26 @@
 # ///
 """Extra deliverables listed under "exports" in project.json, converted from the lossless result with macOS sips.
 
-usage: export.py PROJECT
 export entry: {"name": "file.ext", "profile": "sRGB" or a path to an .icc, "size": [W, H], "quality": 1-100}; all but name optional
 """
+import argparse
 import os
 import shutil
 import subprocess
 import sys
 
-from common import SRGB_ICC, load
+from common import SRGB_ICC, load, result_path
 
 FORMATS = {".png": "png", ".jpg": "jpeg", ".jpeg": "jpeg", ".tif": "tiff", ".tiff": "tiff", ".heic": "heic", ".bmp": "bmp"}
-root = sys.argv[1].rstrip("/")
-conf, _, _ = load(root)
-result = next(p for p in (os.path.join(root, "work", "result" + e) for e in (".tif", ".png")) if os.path.exists(p))
-for e in conf.get("exports", []):
+ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+ap.add_argument("project")
+root = ap.parse_args().project
+exports = load(root)[0].get("exports", [])
+result = result_path(root)
+bad = [e["name"] for e in exports if os.path.basename(e["name"]) != e["name"] or os.path.splitext(e["name"])[1].lower() not in FORMATS]
+if bad:
+    sys.exit(f"export names must be plain file names ending in {', '.join(FORMATS)}: {bad}")
+for e in exports:
     dst = os.path.join(root, "out", e["name"])
     ext = os.path.splitext(dst)[1].lower()
     if set(e) == {"name"} and ext == os.path.splitext(result)[1]:

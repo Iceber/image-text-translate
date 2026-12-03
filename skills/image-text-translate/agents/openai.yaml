@@ -1,0 +1,4 @@
+interface:
+  display_name: "Image Text Translate"
+  short_description: "Translate text inside an image, keeping its layout"
+  default_prompt: "Use $image-text-translate to translate the text in this image and keep its layout."

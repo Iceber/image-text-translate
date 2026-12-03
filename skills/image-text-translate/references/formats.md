@@ -15,7 +15,7 @@
 | `exports` | 额外导出，见下 |
 | `review_confirmed` | 用户确认清单后才写：日期和确认方式。没有这一项 `render.py` 不运行 |
 
-`exports` 的每一项：`name`（文件名，扩展名决定格式）必填；`profile`（`"sRGB"` 或 ICC 文件路径）、`size`（`[宽, 高]`）、`quality`（1–100）可选。只有 `name` 且扩展名与无损结果相同时直接复制。
+`exports` 的每一项：`name`（不带目录的文件名，扩展名决定格式）必填；`profile`（`"sRGB"` 或 ICC 文件路径）、`size`（`[宽, 高]`）、`quality`（1–100）可选。只有 `name` 且扩展名与无损结果相同时直接复制。
 
 ## ocr.json
 
@@ -57,7 +57,7 @@
 | `issue` | 预排发现的问题，写给用户看，带数字 |
 | `options` | 可选方案的数组，每项 `{"name": "…", "effect": "…"}`；按该条的实际情况写，不是固定的几种 |
 | `recommended` | 推荐方案的 `name` |
-| `decision` | 用户选定的方案；写入后删掉 `options` 和 `recommended`。有 `options` 而没有 `decision` 的条目会让确认后的 `items.py check` 报错 |
+| `decision` | 用户选定的方案；写入后删掉 `options` 和 `recommended`。用户确认后，有 `options` 而没有 `decision` 的条目是 error，`render.py` 不会生成 |
 
 `layout` 的键：
 

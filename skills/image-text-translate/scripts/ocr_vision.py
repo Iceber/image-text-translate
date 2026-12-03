@@ -4,8 +4,7 @@
 # ///
 """Default OCR engine (macOS Vision). Any other engine or agent can replace it by writing the same file format.
 
-usage: ocr_vision.py IMAGE OUT.json [--lang en-US,zh-Hans] [--tile 800] [--scale 2]
-Large images are read in overlapping tiles (default above 3000 px) so small text is not lost.
+Large images are read in overlapping tiles so small text is not lost.
 """
 import argparse
 import json
@@ -15,12 +14,12 @@ from ocrmac import ocrmac
 from PIL import Image
 
 Image.MAX_IMAGE_PIXELS = None
-ap = argparse.ArgumentParser()
+ap = argparse.ArgumentParser(description=__doc__)
 ap.add_argument("image")
-ap.add_argument("out")
-ap.add_argument("--lang", default="en-US")
-ap.add_argument("--tile", type=int)
-ap.add_argument("--scale", type=int)
+ap.add_argument("out", help="the ocr.json to write")
+ap.add_argument("--lang", default="en-US", help="languages of the text, comma separated, e.g. en-US,zh-Hans")
+ap.add_argument("--tile", type=int, help="tile size in pixels, 0 for the whole image at once; 800 above 3000 px unless given")
+ap.add_argument("--scale", type=int, help="enlargement before recognition; 2 for tiles and small images unless given")
 args = ap.parse_args()
 
 img = Image.open(args.image).convert("RGB")

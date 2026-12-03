@@ -1,70 +1,85 @@
 # image-text-translate
 
-一个 [Agent Skill](https://agentskills.io/specification)：翻译单张图片（地图、海报、漫画单页、截图）里的文字，保持原版式，输出与母版同规格的图片。仅支持 macOS。
+English | [简体中文](README.zh-CN.md)
 
-## 目录
+An [Agent Skill](https://agentskills.io/specification) that translates the text inside a single image (a map, poster, comic page or screenshot), keeps the original layout, and writes an image with the same specification as the master. macOS only. The skill's own instructions are written in Chinese.
 
-- `skills/image-text-translate/`：skill 本体，按 Agent Skills 规范组织。
-  - `SKILL.md`：流程和规则。
-  - `scripts/`：脚本。
-  - `references/`：按需读取的说明。
-  - `assets/`：空白的项目模板。
-- `trials/`：试跑项目。`leonida`（CMYK 地图）、`comic`（漫画页）、`screenshot`（聊天截图）、`smoke`（合成测试图，由 `make.py` 生成）。母版图片和含私人内容的截图项目不进 git。
+## Examples
 
-## 安装
+#### Map: English → Simplified Chinese
 
-skill 的内容不依赖具体工具，各工具只是去不同的目录找它。仓库里的 `skills/` 是发布用的位置，下表是各工具读取的位置：
+A 5775×7900 CMYK print poster with 149 labels translated. The output is still CMYK, with the master's ICC profile and resolution. A detail:
 
-| 工具 | 个人（所有项目可用） | 项目（只在该仓库可用） |
+| Original | Translated |
+|---|---|
+| ![Detail of the original map](docs/examples/map-original.jpg) | ![The same detail, translated](docs/examples/map-translated.jpg) |
+
+The item list, styles and glossary are in [trials/leonida](trials/leonida).
+
+#### Comic page: English → Simplified Chinese
+
+One hand-drawn title and six speech bubbles.
+
+| Original | Translated |
+|---|---|
+| ![The original comic page](docs/examples/comic-original.png) | ![The translated comic page](docs/examples/comic-translated.png) |
+
+The item list, styles and glossary are in [trials/comic](trials/comic).
+
+## Install
+
+The skill does not depend on a particular tool; each tool just looks for it in a different directory. `skills/` in this repository is where the skill is published, and the table lists where each tool reads skills from:
+
+| Tool | Personal (all projects) | Project (that repository only) |
 |---|---|---|
-| Codex | `~/.agents/skills/` | `<项目>/.agents/skills/` |
-| Claude Code | `~/.claude/skills/` | `<项目>/.claude/skills/` |
-| VS Code Copilot | `~/.copilot/skills/` | `<项目>/.github/skills/` |
+| Codex | `~/.agents/skills/` | `<project>/.agents/skills/` |
+| Claude Code | `~/.claude/skills/` | `<project>/.claude/skills/` |
+| VS Code Copilot | `~/.copilot/skills/` | `<project>/.github/skills/` |
 
-把仓库克隆到本地，然后把 skill 目录软链接到要用的工具的目录，链接名必须是 `image-text-translate`：
+Clone the repository, then symlink the skill directory into the directory of each tool you use. The link must be named `image-text-translate`:
 
 ```sh
-SKILL="$PWD/skills/image-text-translate"            # 在仓库根目录执行
+SKILL="$PWD/skills/image-text-translate"            # run from the repository root
 mkdir -p ~/.agents/skills ~/.claude/skills ~/.copilot/skills
 ln -s "$SKILL" ~/.agents/skills/image-text-translate     # Codex
 ln -s "$SKILL" ~/.claude/skills/image-text-translate     # Claude Code
 ln -s "$SKILL" ~/.copilot/skills/image-text-translate    # VS Code Copilot
 ```
 
-- 只用其中一个工具时只建对应的链接。只想在某个项目里用时，把链接建在该项目的对应目录下。
-- Codex 和 Claude Code 的文档都写明支持软链接的 skill 目录；VS Code 的文档没有提，如果它没有列出这个 skill，改为复制整个目录。
+- Create only the links for the tools you use. To use the skill in one project only, create the link in that project's directory instead.
+- The Codex and Claude Code documentation both state that symlinked skill directories are supported. The VS Code documentation does not mention them; if the skill is not listed there, copy the whole directory instead.
 
-## 运行环境和文件位置
+## Runtime and file locations
 
-skill 目录里只有说明和脚本，运行时不往里写东西：
+Dependencies, the model and the project files of each image all live outside the skill directory:
 
-| 内容 | 位置 |
+| What | Where |
 |---|---|
-| Python 依赖 | 脚本用 `uv run` 运行，依赖由 [uv](https://docs.astral.sh/uv/) 装在它自己的缓存里，需要 Python 3.12 或更新 |
-| 修补模型（196 MB，按需下载） | `~/.cache/image-text-translate/`，可用环境变量 `ITT_HOME` 改到别处 |
-| 每张图的清单、中间结果、成品 | 用户工作区的 `image-text-translate/<母版名>/`，其中 `work/` 可以随时删掉重建，`out/` 是成品 |
+| Python dependencies | The scripts run with `uv run`, and [uv](https://docs.astral.sh/uv/) installs their dependencies into its own cache. Python 3.12 or newer is required |
+| Inpainting model (196 MB, downloaded on demand) | `~/.cache/image-text-translate/`; set the environment variable `ITT_HOME` to put it elsewhere |
+| Item list, intermediate results and output of each image | `image-text-translate/<master name>/` in the user's workspace. `work/` can be deleted and rebuilt at any time, `out/` holds the output |
 
-卸载：删掉软链接和 `~/.cache/image-text-translate/`。uv 缓存里的依赖用 `uv cache clean` 清理，这条命令会清掉 uv 的全部缓存。
+Uninstall: remove the symlinks and `~/.cache/image-text-translate/`. `uv cache clean` removes the dependencies from uv's cache; it clears the whole uv cache.
 
-## 使用
+## Usage
 
-两种方式在三个工具里都能用：
+Both ways work in all three tools:
 
-- **直接提需求**：例如“把 `poster.jpg` 里的英文译成简体中文，保持版式”。工具按 skill 的描述自动加载它。
-- **点名调用**：
-  - Codex：输入 `$image-text-translate`，或用 `/skills` 选择。
-  - Claude Code：输入 `/image-text-translate`，后面可以跟图片路径和目标语言。
-  - VS Code Copilot：在聊天框输入 `/image-text-translate`。
+- **Just ask**: for example, "Translate the English text in `poster.jpg` into Simplified Chinese and keep the layout". The tool loads the skill automatically from its description.
+- **Invoke it by name**:
+  - Codex: type `$image-text-translate`, or pick it with `/skills`.
+  - Claude Code: type `/image-text-translate`, optionally followed by the image path and the target language.
+  - VS Code Copilot: type `/image-text-translate` in the chat box.
 
-新装的 skill 没有出现时，重开会话或重启工具。skill 会先问母版、目标语言等几项，在改动图片前停下来等你审核译文清单。
+If a newly installed skill does not show up, start a new session or restart the tool. The skill first asks for the master image, the target language and a few other things, and stops for you to review the translation list before it changes any image.
 
-## 校验规范
+## Validate against the specification
 
 ```sh
 uvx --from "git+https://github.com/agentskills/agentskills#subdirectory=skills-ref" skills-ref validate skills/image-text-translate
 ```
 
-## 试跑
+## Smoke test
 
 ```sh
 S=skills/image-text-translate/scripts

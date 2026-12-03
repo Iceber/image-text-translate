@@ -67,7 +67,7 @@ compatibility: 'Requires macOS (Vision OCR, sips, system fonts) and uv; network 
 
 ### 4. 定样式
 
-1. 把外观相同的文字归为一类，每类在 `styles.json` 里写一个样式，条目的 `style` 填样式名。先读与图片类型对应的要点：[地图和海报](./references/maps-posters.md)、[漫画](./references/comics.md)、[截图](./references/screenshots.md)。
+1. 把外观相同的文字归为一类，每类在 `styles.json` 里写一个样式，条目的 `style` 填样式名。先读与图片类型对应的要点：[地图和海报](./references/maps-posters.md)、[漫画](./references/comics.md)、[截图](./references/screenshots.md)。信息图等其他类型没有单独的要点，按地图和海报的来。
 2. 字体：用 `uv run $S/fonts.py 名称片段` 找本机字体的路径和序号，选与原文气质最接近、且覆盖目标语言的字体。
 3. 字高：运行 `uv run $S/measure.py 项目 --write`，把原文的字高写入每个条目的 `glyph_px`。细小的字自动测量会偏高，每类抽几个用 `uv run $S/view.py ruler` 放大核对后手工改。同一类文字应当等大时，把该样式的条目统一成一个值。
 4. 取色规则：默认按“比周围背景暗（或亮）”找文字像素，够用就不用配。压在复杂底图上的文字用 `uv run $S/view.py colors` 看颜色分布，再写颜色范围规则。
@@ -75,7 +75,7 @@ compatibility: 'Requires macOS (Vision OCR, sips, system fonts) and uv; network 
 
 ### 5. 预排，列出问题和可选方案
 
-运行 `uv run $S/render.py 项目 --fit`。它不改任何文件，只报告每条译文按原字号能不能放进原来的位置：能放下的最大字号、保持原字号还差多少宽度、文字所在的纯色形状（气泡、按钮）的范围和两侧还有多少空白可以加宽。以 `!!` 开头的行是有问题的条目。
+运行 `uv run $S/render.py 项目 --fit`。它不生成图片、不改清单，只报告每条译文按原字号能不能放进原来的位置：能放下的最大字号、保持原字号还差多少宽度、文字所在的纯色形状（气泡、按钮）的范围和两侧还有多少空白可以加宽。以 `!!` 开头的行是有问题的条目。
 
 对每个有问题的条目，在 `items.json` 里写三个字段，交给用户在审核时决定，不要自己替用户选：
 
@@ -99,7 +99,7 @@ compatibility: 'Requires macOS (Vision OCR, sips, system fonts) and uv; network 
 
 ### 7. 生成
 
-运行 `uv run $S/render.py 项目`。它依次做三件事：
+运行 `uv run $S/render.py 项目`。它先按 `items.py check` 的规则检查清单，有 error（包括还没有决定的问题条目）就列出来并停止。通过后依次做三件事：
 
 - **擦除**：按样式找出每个条目的文字像素。文字周围大部分是纯色或平滑渐变时直接填色，否则用修补模型，结果按条目缓存。有 `layout.widen` 的条目在这一步加宽所在的纯色形状。
 - **重排**：`label` 方式保持原位置、角度和字高；`container` 方式在条目的区域内自动换行，放不下时缩小字号，最多缩到六成。

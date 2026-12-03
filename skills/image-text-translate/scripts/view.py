@@ -2,22 +2,15 @@
 # requires-python = ">=3.12"
 # dependencies = ["numpy==2.5.5", "pillow==13.0.0", "opencv-python-headless==5.1.0.95"]
 # ///
-"""Images for looking at the work: review preview, sweep tiles, before/after sheets, measuring aids.
-
-usage: view.py preview PROJECT                    work/preview*.jpg: every item boxed and numbered on the master
-       view.py tiles IMAGE PREFIX [TILE] [SCALE]  overlapping tiles of an image, for finding text the OCR missed
-       view.py compare PROJECT [ID ...]           work/compare_*.jpg: master above result around each item
-       view.py ruler IMAGE OUT SCALE BOX ...      crops with a ruler on the left, one block = 5 px (BOX = x0,y0,x1,y1)
-       view.py colors IMAGE BOX ...               dominant colours inside each box
-"""
+"""Images for looking at the work: review preview, sweep tiles, before/after sheets, measuring aids."""
+import argparse
 import os
-import sys
 from collections import Counter
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-from common import load, open_master
+from common import load, open_master, result_path
 
 LABEL_FONT = "/System/Library/Fonts/Helvetica.ttc"
 ACTION_COLOR = {"translate": (0, 170, 60), "keep": (120, 120, 120), "pending": (255, 100, 0)}
@@ -82,8 +75,7 @@ def compare(root, ids):
     conf, items, _ = load(root)
     # both rows go through the same plain conversion so a CMYK master compares like with like
     rgb = np.asarray(Image.open(os.path.join(root, conf["master"])).convert("RGB"))
-    result = next(p for p in (os.path.join(root, "work", "result" + e) for e in (".tif", ".png")) if os.path.exists(p))
-    after = np.asarray(Image.open(result).convert("RGB"))
+    after = np.asarray(Image.open(result_path(root)).convert("RGB"))
     parts = []
     for it in items:
         if (ids and it["id"] not in ids) or (not ids and it["action"] != "translate"):
@@ -99,34 +91,51 @@ def compare(root, ids):
         sheet(parts[n:n + 40], os.path.join(root, "work", f"compare_{n // 40}.jpg"))
 
 
-def boxes(specs):
-    return [tuple(map(int, s.split(","))) for s in specs]
+def box(spec):
+    x0, y0, x1, y1 = map(int, spec.split(","))
+    return x0, y0, x1, y1
 
 
-cmd, args = sys.argv[1], sys.argv[2:]
-Image.MAX_IMAGE_PIXELS = None
-if cmd == "preview":
-    preview(args[0])
-elif cmd == "tiles":
-    tiles(Image.open(args[0]).convert("RGB"), args[1], int(args[2]) if len(args) > 2 else 1100, float(args[3]) if len(args) > 3 else 1.0)
-elif cmd == "compare":
-    compare(args[0], {int(a) for a in args[1:]})
-elif cmd == "ruler":
-    img, scale, parts = Image.open(args[0]).convert("RGB"), int(args[2]), []
-    for x0, y0, x1, y1 in boxes(args[3:]):
-        crop = img.crop((x0, y0, x1, y1)).resize(((x1 - x0) * scale, (y1 - y0) * scale), Image.LANCZOS)
+ap = argparse.ArgumentParser(description=__doc__)
+sub = ap.add_subparsers(dest="cmd", required=True)
+sub.add_parser("preview", help="work/preview*.jpg: every item boxed and numbered on the master").add_argument("project")
+p = sub.add_parser("tiles", help="overlapping tiles of an image, for finding text the OCR missed")
+p.add_argument("image")
+p.add_argument("prefix")
+p.add_argument("tile", nargs="?", type=int, default=1100)
+p.add_argument("scale", nargs="?", type=float, default=1.0)
+p = sub.add_parser("compare", help="work/compare_*.jpg: master above result around each item")
+p.add_argument("project")
+p.add_argument("ids", nargs="*", type=int, metavar="ID")
+p = sub.add_parser("ruler", help="crops with a ruler on the left, one block = 5 px")
+p.add_argument("image")
+p.add_argument("out")
+p.add_argument("scale", type=int)
+p.add_argument("boxes", nargs="+", type=box, metavar="X0,Y0,X1,Y1")
+p = sub.add_parser("colors", help="dominant colours inside each box")
+p.add_argument("image")
+p.add_argument("boxes", nargs="+", type=box, metavar="X0,Y0,X1,Y1")
+args = ap.parse_args()
+if args.cmd == "preview":
+    preview(args.project)
+elif args.cmd == "tiles":
+    tiles(Image.open(args.image).convert("RGB"), args.prefix, args.tile, args.scale)
+elif args.cmd == "compare":
+    compare(args.project, set(args.ids))
+elif args.cmd == "ruler":
+    img, parts = Image.open(args.image).convert("RGB"), []
+    for x0, y0, x1, y1 in args.boxes:
+        crop = img.crop((x0, y0, x1, y1)).resize(((x1 - x0) * args.scale, (y1 - y0) * args.scale), Image.LANCZOS)
         part = Image.new("RGB", (crop.width + 24, crop.height), "white")
         d = ImageDraw.Draw(part)
         for i in range(0, y1 - y0, 5):
-            d.rectangle((0, i * scale, 19, (i + 5) * scale - 1), fill="black" if (i // 5) % 2 == 0 else "yellow")
+            d.rectangle((0, i * args.scale, 19, (i + 5) * args.scale - 1), fill="black" if (i // 5) % 2 == 0 else "yellow")
         part.paste(crop, (24, 0))
         parts.append(part)
-    sheet(parts, args[1], width=1)
-elif cmd == "colors":
-    img = np.asarray(Image.open(args[0]).convert("RGB"))
-    for spec, (x0, y0, x1, y1) in zip(args[1:], boxes(args[1:])):
+    sheet(parts, args.out, width=1)
+else:
+    img = np.asarray(Image.open(args.image).convert("RGB"))
+    for x0, y0, x1, y1 in args.boxes:
         px = img[y0:y1, x0:x1].reshape(-1, 3)
         q = Counter(map(tuple, (px // 12 * 12 + 6).tolist()))
-        print(spec, " ".join(f"{c}:{n * 100 // len(px)}%" for c, n in q.most_common(14)))
-else:
-    sys.exit(__doc__)
+        print(f"{x0},{y0},{x1},{y1}", " ".join(f"{c}:{n * 100 // len(px)}%" for c, n in q.most_common(14)))

@@ -4,8 +4,9 @@
 # ///
 """Checks after a build: output spec against the master, every changed pixel accounted for, items needing attention.
 
-usage: verify.py PROJECT    exit status 1 when a check fails
+Exit status 1 when a check fails.
 """
+import argparse
 import hashlib
 import json
 import os
@@ -14,10 +15,13 @@ import sys
 import numpy as np
 from PIL import Image
 
-from common import load
+from common import load, result_path
 
-root = sys.argv[1].rstrip("/")
+ap = argparse.ArgumentParser(description=__doc__)
+ap.add_argument("project")
+root = ap.parse_args().project
 conf, items, _ = load(root)
+built = result_path(root)
 names = {it["id"]: it["source"] for it in items}
 master_path = os.path.join(root, conf["master"])
 stem, suffix = os.path.splitext(os.path.basename(conf["master"]))
@@ -39,8 +43,7 @@ for k in a:
     print(f"{k:7s} master {a[k]!s:22s} output {b[k]!s:22s} {'ok' if same else 'DIFFERENT'}")
 print("file size: master %.1f MB, output %.1f MB" % (os.path.getsize(master_path) / 1e6, os.path.getsize(out.filename) / 1e6))
 
-work = os.path.join(root, "work")
-ext = ".tif" if src.mode == "CMYK" else ".png"
+work, ext = os.path.dirname(built), os.path.splitext(built)[1]
 native = np.asarray(src)
 native = native.reshape(native.shape[0], native.shape[1], -1)
 result, erased = (np.asarray(Image.open(os.path.join(work, n + ext))).reshape(native.shape) for n in ("result", "erased"))

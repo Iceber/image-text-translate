@@ -2,18 +2,13 @@
 # requires-python = ">=3.12"
 # dependencies = ["pillow==13.0.0"]
 # ///
-"""The item list (items.json), the single source of what gets changed on the image.
-
-usage: items.py check-ocr OCR.json [MASTER]  validate an OCR result, whichever engine or agent wrote it
-       items.py init PROJECT [--force]       items.json from PROJECT/ocr.json, lines grouped into blocks
-       items.py check PROJECT                validate items.json against styles.json, the master and the glossary
-       items.py review PROJECT               table for the human review, least certain first
-"""
+"""The item list (items.json), the single source of what gets changed on the image."""
+import argparse
 import json
 import os
 import sys
 
-from PIL import Image
+from PIL import Image, ImageFont
 
 Image.MAX_IMAGE_PIXELS = None
 ACTIONS = ("translate", "keep", "pending")
@@ -94,12 +89,17 @@ def init(root, force):
     print(len(items), "items from", len(blocks), "OCR blocks ->", out)
 
 
-def check(root):
-    conf, items, styles = (read(os.path.join(root, n)) for n in ("project.json", "items.json", "styles.json"))
+def problems(root, conf, items, styles):
+    """Errors and warnings in the styles and the item list, checked against the master and the glossary."""
     W, H = Image.open(os.path.join(root, conf["master"])).size
     glossary_path = os.path.join(root, "glossary.json")
     glossary = {k.lower(): v for k, v in read(glossary_path).items()} if os.path.exists(glossary_path) else {}
     errors, warnings, seen = [], [], set()
+    for name, st in styles.items():
+        try:
+            ImageFont.truetype(st["font"], 10, index=st.get("font_index", 0))
+        except (KeyError, OSError):
+            errors.append(f"style {name!r}: font {st.get('font')!r} cannot be loaded, look up its path and index with fonts.py")
     for it in items:
         tag = f"item {it.get('id')} {it.get('source', '')[:24]!r}:"
         if not isinstance(it.get("id"), int) or not 0 < it["id"] < 65536 or it["id"] in seen:
@@ -111,7 +111,7 @@ def check(root):
         if not boxes or not all(len(b) == 4 and 0 <= b[0] < b[2] <= W and 0 <= b[1] < b[3] <= H for b in boxes):
             errors.append(f"{tag} boxes must be [x0, y0, x1, y1] in master pixels, one per line of the original text")
         if it.get("action") == "translate":
-            if not it.get("target"):
+            if not (it.get("target") or "").strip():
                 errors.append(f"{tag} translate without target")
             if it.get("style") not in styles:
                 errors.append(f"{tag} style {it.get('style')!r} is not in styles.json")
@@ -126,6 +126,12 @@ def check(root):
             warnings.append(f"{tag} {it.get('action')} without a reason")
         if it.get("options") and not it.get("decision"):
             (errors if conf.get("review_confirmed") else warnings).append(f"{tag} has options but no decision from the user")
+    return errors, warnings
+
+
+def check(root):
+    conf, items, styles = (read(os.path.join(root, n)) for n in ("project.json", "items.json", "styles.json"))
+    errors, warnings = problems(root, conf, items, styles)
     counts = {a: sum(it.get("action") == a for it in items) for a in ACTIONS}
     print("\n".join(["warning: " + w for w in warnings] + ["error: " + e for e in errors]))
     print(len(items), "items", counts, "| review confirmed:", conf.get("review_confirmed") or "no")
@@ -154,16 +160,29 @@ def review(root):
                 print(f"  decided: {it['decision']}")
 
 
-cmd, args = sys.argv[1], sys.argv[2:]
-if cmd == "check-ocr":
-    blocks, problems = check_ocr(*args)
-    print("\n".join(problems) or f"ok: {len(blocks['blocks'])} blocks")
-    sys.exit(1 if problems else 0)
-elif cmd == "init":
-    init(args[0], "--force" in args)
-elif cmd == "check":
-    check(args[0])
-elif cmd == "review":
-    review(args[0])
-else:
-    sys.exit(__doc__)
+def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    p = sub.add_parser("check-ocr", help="validate an OCR result, whichever engine or agent wrote it")
+    p.add_argument("ocr")
+    p.add_argument("master", nargs="?", help="also require the coordinates to be in this image's pixels")
+    p = sub.add_parser("init", help="items.json from PROJECT/ocr.json, lines grouped into blocks")
+    p.add_argument("project")
+    p.add_argument("--force", action="store_true", help="replace an existing items.json")
+    sub.add_parser("check", help="validate styles.json and items.json against the master and the glossary").add_argument("project")
+    sub.add_parser("review", help="table for the human review, least certain first").add_argument("project")
+    args = ap.parse_args()
+    if args.cmd == "check-ocr":
+        data, errors = check_ocr(args.ocr, args.master)
+        print("\n".join(errors) or f"ok: {len(data['blocks'])} blocks")
+        sys.exit(1 if errors else 0)
+    elif args.cmd == "init":
+        init(args.project, args.force)
+    elif args.cmd == "check":
+        check(args.project)
+    else:
+        review(args.project)
+
+
+if __name__ == "__main__":
+    main()
