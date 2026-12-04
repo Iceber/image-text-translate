@@ -1,25 +1,32 @@
 # /// script
 # requires-python = ">=3.12"
-# dependencies = ["numpy==2.5.5", "pillow==13.0.0", "opencv-python-headless==5.1.0.95", "torch==2.15.0"]
+# dependencies = ["numpy==2.5.5", "pillow==13.0.0", "opencv-python-headless==5.1.0.95", "torch==2.15.0", "fonttools==4.69.1"]
+#
+# [tool.uv.sources]
+# torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
+#
+# [[tool.uv.index]]
+# name = "pytorch-cpu"
+# url = "https://download.pytorch.org/whl/cpu"
+# explicit = true
 # ///
 """Erase the listed text on the master and redraw the translations in the master's own colour space."""
 import argparse
 import hashlib
-import io
 import json
 import math
 import os
-import subprocess
+import shutil
 import sys
 
 import cv2
 import numpy as np
-from PIL import Image, ImageCms, ImageDraw, ImageFilter, ImageFont, JpegImagePlugin
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
-from common import SRGB_ICC, detect, load, open_master, padded
+from common import detect, load, open_master, padded, profile, to_profile
 from items import problems
+from runtime import LAMA
 
-HOME = os.environ.get("ITT_HOME") or os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "image-text-translate")
 NO_LINE_START = set("，。、；：！？）」』》〉】…—,.;:!?)]}%")
 _model = []
 
@@ -40,10 +47,9 @@ def lama(cache, crop, mask):
         return np.asarray(Image.open(path).convert("RGB"))
     import torch
     if not _model:
-        model_path = os.path.join(HOME, "big-lama.pt")
-        if not os.path.exists(model_path):
-            sys.exit("inpainting model missing: run scripts/fetch_model.sh")
-        _model.append(torch.jit.load(model_path, map_location="cpu").eval())
+        if not os.path.exists(LAMA):
+            sys.exit("inpainting model missing: ask the user, then run prepare.py install lama")
+        _model.append(torch.jit.load(LAMA, map_location="cpu").eval())
     with torch.inference_mode():
         out = _model[0](torch.from_numpy(crop.copy()).permute(2, 0, 1)[None].float() / 255,
                         torch.from_numpy(mask.astype(np.float32))[None, None])
@@ -230,21 +236,13 @@ def local_inks(cmyk, base, erased, changed, conv, tile=512, margin=192):
     print("erased pixels given local inks: %d, left to plain conversion: %d" % (total - fallback, fallback))
 
 
-def to_native(src, native, base, erased, work):
+def to_native(src, native, base, erased):
     """The master's own pixels with only the erased ones replaced."""
     changed = (erased != base).any(axis=2)
     out = native.copy()
     print("erased pixels %.2f%%" % (changed.mean() * 100))
     if src.mode == "CMYK":
-        icc, rgb_path, conv_path = (os.path.join(work, n) for n in ("master.icc", "erased_rgb.png", "erased_conv.tif"))
-        with open(icc, "wb") as f:
-            f.write(src.info["icc_profile"])
-        with open(SRGB_ICC, "rb") as f:
-            Image.fromarray(erased).save(rgb_path, icc_profile=f.read())
-        subprocess.run(["sips", "-s", "format", "tiff", "-m", icc, rgb_path, "--out", conv_path], check=True, capture_output=True)
-        local_inks(out, base, erased, changed, np.asarray(Image.open(conv_path)))
-        os.remove(rgb_path)
-        os.remove(conv_path)
+        local_inks(out, base, erased, changed, np.asarray(to_profile(Image.fromarray(erased), profile(src))))
     elif src.mode in ("L", "LA"):
         out[..., 0][changed] = cv2.cvtColor(erased, cv2.COLOR_RGB2GRAY)[changed]
     else:
@@ -255,8 +253,7 @@ def to_native(src, native, base, erased, work):
 def native_color(src, rgb):
     """A colour given in the styles (sRGB for CMYK masters, raw values otherwise) as master pixel values."""
     if src.mode == "CMYK":
-        tf = ImageCms.buildTransform(ImageCms.createProfile("sRGB"), ImageCms.ImageCmsProfile(io.BytesIO(src.info["icc_profile"])), "RGB", "CMYK")
-        return ImageCms.applyTransform(Image.new("RGB", (1, 1), tuple(rgb)), tf).getpixel((0, 0))
+        return to_profile(Image.new("RGB", (1, 1), tuple(rgb)), profile(src)).getpixel((0, 0))
     if src.mode in ("L", "LA"):
         return (round(0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]),)
     return tuple(rgb)
@@ -429,38 +426,15 @@ def touching(plans, ids):
         p["bbox"][0] < b[2] and b[0] < p["bbox"][2] and p["bbox"][1] < b[3] and b[1] < p["bbox"][3] for b in boxes)}
 
 
-def webp_lossless(path):
-    with open(path, "rb") as f:
-        data = f.read()
-    pos = 12
-    while pos + 8 <= len(data):
-        if data[pos:pos + 4] in (b"VP8 ", b"VP8L"):
-            return data[pos:pos + 4] == b"VP8L"
-        pos += 8 + int.from_bytes(data[pos + 4:pos + 8], "little") + (int.from_bytes(data[pos + 4:pos + 8], "little") & 1)
-    return False
-
-
-def save(arr, src, path, like_master=False):
-    """Write pixels with the master's mode, profile and resolution; like_master also copies its compression."""
+def save(arr, src, path):
+    """Write lossless pixels with the master's mode, profile and resolution."""
     im = Image.fromarray(arr if arr.shape[2] > 1 else arr[..., 0], src.mode)
-    kw = {k: src.info[k] for k in ("icc_profile", "dpi") if src.info.get(k)}
-    if not like_master:
-        if path.endswith(".tif"):
-            kw["compression"] = "tiff_adobe_deflate"
-        im.save(path, **kw)
-        return
-    if src.format in ("JPEG", "WEBP", "PNG") and src.info.get("exif"):
-        kw["exif"] = src.info["exif"]
-    if src.format == "JPEG":
-        kw.update(qtables=src.quantization, subsampling=JpegImagePlugin.get_sampling(src), progressive=bool(src.info.get("progressive")),
-                  optimize=True)
-    elif src.format == "WEBP" and webp_lossless(src.filename):
-        kw.update(lossless=True)
-    elif src.format == "WEBP":
-        kw.update(quality=95, method=6)
-    elif src.format == "TIFF":
-        kw["compression"] = src.info.get("compression", "raw")
-    im.save(path, format=src.format, **kw)
+    kw = {k: src.info[k] for k in ("icc_profile", "dpi", "exif") if src.info.get(k)}
+    if path.endswith(".tif"):
+        kw["compression"] = "tiff_adobe_deflate"
+        if not src.info.get("dpi"):
+            kw["tiffinfo"] = {296: 1}
+    im.save(path, **kw)
 
 
 def main():
@@ -487,13 +461,15 @@ def main():
     errors, _ = problems(root, conf, items, styles)
     if errors:
         sys.exit("\n".join(["the project has errors, nothing was built:"] + errors))
+    src, native, base = open_master(root, conf)
     work = os.path.join(root, "work")
     os.makedirs(os.path.join(work, "lama_cache"), exist_ok=True)
     os.makedirs(os.path.join(root, "out"), exist_ok=True)
-    src, native, base = open_master(root, conf)
     ncol = {"CMYK": 4, "RGB": 3, "RGBA": 3, "L": 1, "LA": 1}[src.mode]
     ext = ".tif" if src.mode == "CMYK" else ".png"
     paths = {n: os.path.join(work, n + e) for n, e in (("erased", ext), ("result", ext), ("owner", ".png"), ("state", ".json"))}
+    stem = os.path.splitext(os.path.basename(conf["master"]))[0]
+    out = os.path.join(root, "out", f"{stem}_{conf['target_language']}{ext}")
     todo = [it for it in items if it["action"] == "translate"]
     stat = os.stat(os.path.join(root, conf["master"]))
     key = hashlib.sha1(json.dumps([stat.st_size, stat.st_mtime_ns, styles, [
@@ -514,6 +490,9 @@ def main():
         overflow = set(state["overflow"])
         overlaps = {int(k): v for k, v in state["overlaps"].items()}
         if not redo:
+            if not os.path.exists(out):
+                save(result, src, paths["result"])
+                shutil.copyfile(paths["result"], out)
             print("nothing to redraw")
             return
     else:
@@ -521,7 +500,7 @@ def main():
             print("boxes, styles or the set of translated items changed -> full build")
         img = base.copy()
         plans, sels = erase_all(todo, styles, img, os.path.join(work, "lama_cache"))
-        erased = to_native(src, native, base, img, work)
+        erased = to_native(src, native, base, img)
         for it in todo:
             if it["id"] in plans:
                 fill = styles[it["style"]]["fill"]
@@ -557,9 +536,7 @@ def main():
             break
     save(result, src, paths["result"])
     Image.fromarray(owner).save(paths["owner"])
-    stem, suffix = os.path.splitext(os.path.basename(conf["master"]))
-    out = os.path.join(root, "out", f"{stem}_{conf['target_language']}{suffix}")
-    save(result, src, out, like_master=True)
+    shutil.copyfile(paths["result"], out)
     with open(paths["state"], "w", encoding="utf-8") as f:
         json.dump(dict(key=key, plans=plans, drawn={it["id"]: stamp(it) for it in todo if it["id"] in plans},
                        undetected=[it["id"] for it in todo if it["id"] not in plans], overflow=sorted(overflow), overlaps=overlaps),

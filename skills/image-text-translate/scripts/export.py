@@ -2,19 +2,20 @@
 # requires-python = ">=3.12"
 # dependencies = ["numpy==2.5.5", "pillow==13.0.0", "opencv-python-headless==5.1.0.95"]
 # ///
-"""Extra deliverables listed under "exports" in project.json, converted from the lossless result with macOS sips.
+"""Extra deliverables listed under "exports" in project.json, converted from the lossless result.
 
 export entry: {"name": "file.ext", "profile": "sRGB" or a path to an .icc, "size": [W, H], "quality": 1-100}; all but name optional
 """
 import argparse
 import os
 import shutil
-import subprocess
 import sys
 
-from common import SRGB_ICC, load, result_path
+from PIL import Image, ImageCms
 
-FORMATS = {".png": "png", ".jpg": "jpeg", ".jpeg": "jpeg", ".tif": "tiff", ".tiff": "tiff", ".heic": "heic", ".bmp": "bmp"}
+from common import SRGB, load, result_path, to_profile
+
+FORMATS = (".png", ".jpg", ".jpeg", ".tif", ".tiff", ".webp", ".bmp")
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 ap.add_argument("project")
 root = ap.parse_args().project
@@ -29,12 +30,15 @@ for e in exports:
     if set(e) == {"name"} and ext == os.path.splitext(result)[1]:
         shutil.copyfile(result, dst)
     else:
-        cmd = ["sips", "-s", "format", FORMATS[ext]]
+        im = Image.open(result)
+        options = {"quality": e.get("quality", 95 if ext in (".jpg", ".jpeg") else 90), **({"dpi": im.info["dpi"]} if "dpi" in im.info else {})}
+        if ext in (".jpg", ".jpeg"):
+            options["optimize"] = True
+        if ext.startswith(".tif"):
+            options["compression"] = "tiff_adobe_deflate"
         if e.get("profile"):
-            cmd += ["-m", SRGB_ICC if e["profile"] == "sRGB" else e["profile"]]
-        if e.get("quality"):
-            cmd += ["-s", "formatOptions", str(e["quality"])]
+            im = to_profile(im, SRGB if e["profile"] == "sRGB" else ImageCms.ImageCmsProfile(e["profile"]))
         if e.get("size"):
-            cmd += ["-z", str(e["size"][1]), str(e["size"][0])]
-        subprocess.run(cmd + [result, "--out", dst], check=True, capture_output=True)
+            im = im.resize(tuple(e["size"]), Image.LANCZOS)
+        im.save(dst, icc_profile=im.info.get("icc_profile"), **options)
     print(dst, "%.1f MB" % (os.path.getsize(dst) / 1e6))

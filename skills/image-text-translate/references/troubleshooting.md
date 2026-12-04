@@ -16,8 +16,11 @@
 | `drawn over the text of items` | 译文压到了别的条目：在 `target` 里加 `\n` 换行、缩短译文，或用 `layout.dx`、`layout.dy` 挪开 |
 | 斜排的文字被画成水平 | 样式没开 `follow_angle`，或条目有多行（只对单行生效）；可以用 `layout.angle` 直接指定 |
 | `--changed` 变成了完整生成 | 框、样式或条目的 `action` 变了，擦除要重做，属于正常现象 |
-| `render.py` 报 `inpainting model missing` | 运行 `scripts/fetch_model.sh`；下载慢时设 `ITT_MODEL_URL` 为镜像地址 |
-| `uv run` 报依赖无法满足 | 固定版本的依赖需要 Python 3.12 或更新；让 uv 装一个：`uv python install 3.12` |
+| `render.py` 报 `inpainting model missing` | 征得用户同意后运行 `prepare.py install lama`；下载慢时设 `ITT_MODEL_URL` 为镜像地址 |
+| `uv run --offline` 报 `Network connectivity is disabled` | 这个脚本需要的包还没安装。用 `prepare.py status` 确认缺哪一部分，征得用户同意后 `prepare.py install` |
+| `prepare.py install` 下载很慢，或报缺系统库 | 告诉用户，由用户决定是否用镜像、安装系统库，做法见 [platforms.md](./platforms.md) |
+| `ocr_paddle.py` 报 `model set … is not installed` | 这个模型组没装，或文件校验不过。征得用户同意后运行 `prepare.py install paddle --model 模型组` |
+| `items.py check` 报 `has no glyph for` | 样式的字体里没有译文用到的字，画出来会是方框。换一个覆盖这些字的字体，本机没有就请用户安装，见 [platforms.md](./platforms.md) |
 | `render.py` 报用户还没确认清单 | 回到人工审核那一步，用户确认后在 `project.json` 写 `review_confirmed` |
 | OCR 把一行长文字切成两段 | 大图分块识别时文字跨了块边界：加 `--tile 0` 整张识别，或手工合并 |
 | 编辑工具看到的文件内容与磁盘不一致 | 文件刚被脚本重写过。先重新读取确认，再编辑 |

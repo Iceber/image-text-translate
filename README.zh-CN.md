@@ -2,7 +2,7 @@
 
 [English](README.md) | 简体中文
 
-一个 [Agent Skill](https://agentskills.io/specification)：翻译单张图片（地图、海报、漫画单页、截图）里的文字，保持原版式，输出与母版同规格的图片。仅支持 macOS。
+一个 [Agent Skill](https://agentskills.io/specification)：翻译单张图片（地图、海报、漫画单页、截图）里的文字，保持原版式和像素规格，以无损 PNG 或 CMYK TIFF 交付。支持 macOS、Linux 和 Windows；已在 macOS（Apple Silicon）和 Linux x86_64（Debian 13）上实测。
 
 ## 示例
 
@@ -62,13 +62,15 @@ ln -s "$SKILL" ~/.copilot/skills/image-text-translate    # VS Code Copilot
 
 ## 运行环境和文件位置
 
-依赖、模型和每张图的项目文件都不放在 skill 目录里：
+安装包、模型和每张图的项目文件都不放在 skill 目录里，而且不经你同意不下载任何东西：skill 会先报告缺什么、有多大。
 
 | 内容 | 位置 |
 |---|---|
-| Python 依赖 | 脚本用 `uv run` 运行，依赖由 [uv](https://docs.astral.sh/uv/) 装在它自己的缓存里，需要 Python 3.12 或更新 |
-| 修补模型（196 MB，按需下载） | `~/.cache/image-text-translate/`，可用环境变量 `ITT_HOME` 改到别处 |
+| Python 包 | 脚本用 `uv run --offline` 运行，安装包由 [uv](https://docs.astral.sh/uv/) 放在它自己的缓存里 |
+| 修补模型（196 MB）和 PaddleOCR 模型，都只在用到时才装 | `~/.cache/image-text-translate/`，可用环境变量 `ITT_HOME` 改到别处 |
 | 每张图的清单、中间结果、成品 | 用户工作区的 `image-text-translate/<母版名>/`，其中 `work/` 可以随时删掉重建，`out/` 是成品 |
+
+图上的文字用什么识别由你选：会话里可用的其他 OCR skill 或工具、内置的 Apple Vision（仅 macOS）、内置的 PaddleOCR（有多个模型组）。可选的方式不止一种时 skill 会询问，也可以让它记住你的选择。
 
 卸载：删掉软链接和 `~/.cache/image-text-translate/`。uv 缓存里的依赖用 `uv cache clean` 清理，这条命令会清掉 uv 的全部缓存。
 
@@ -82,7 +84,9 @@ ln -s "$SKILL" ~/.copilot/skills/image-text-translate    # VS Code Copilot
   - Claude Code：输入 `/image-text-translate`，后面可以跟图片路径和目标语言。
   - VS Code Copilot：在聊天框输入 `/image-text-translate`。
 
-新装的 skill 没有出现时，重开会话或重启工具。skill 会先问母版、目标语言等几项，在改动图片前停下来等你审核译文清单。
+新装的 skill 没有出现时，重开会话或重启工具。skill 会先问母版、目标语言、识别方式等几项，下载任何东西前先征得同意，在改动图片前停下来等你审核译文清单。
+
+遇到可转换的无符号 16 位母版时，skill 会提醒转换为 8 位会损失精度，等待你确认后再继续；其他高位深格式暂不自动转换。
 
 ## 校验规范
 
@@ -92,8 +96,12 @@ uvx --from "git+https://github.com/agentskills/agentskills#subdirectory=skills-r
 
 ## 试跑
 
+只有 `prepare.py install` 会下载，`status` 会显示要下载多少。下面两个字体是 macOS 的路径：其他系统上换成一个有中文字形的字体和一个拉丁字体，可以用 `fonts.py` 列出。
+
 ```sh
 S=skills/image-text-translate/scripts
-$S/fetch_model.sh
-uv run trials/smoke/make.py && uv run $S/render.py trials/smoke && uv run $S/verify.py trials/smoke
+uv run --offline $S/prepare.py status
+uv run --offline $S/prepare.py install core
+uv run --offline trials/smoke/make.py "/System/Library/Fonts/Hiragino Sans GB.ttc" /System/Library/Fonts/HelveticaNeue.ttc
+uv run --offline $S/render.py trials/smoke && uv run --offline $S/verify.py trials/smoke
 ```

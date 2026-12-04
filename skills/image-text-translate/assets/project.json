@@ -8,5 +8,9 @@
     "notes": ""
   },
   "keep_rules": [],
-  "exports": []
+  "exports": [],
+  "ocr": {
+    "method": "",
+    "decided": ""
+  }
 }

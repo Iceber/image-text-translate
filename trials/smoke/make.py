@@ -2,19 +2,20 @@
 # requires-python = ">=3.12"
 # dependencies = ["numpy==2.5.5", "pillow==13.0.0"]
 # ///
-"""Synthetic self-test project: a lossy WebP with a Display P3 profile, text on a flat bubble and on a gradient.
+"""Synthetic self-test project: a lossy WebP with an ICC profile, text on a flat bubble and on a gradient.
 
-usage: make.py   (writes the master and project files next to itself; then run render.py and verify.py on this folder)
+usage: make.py CJK_FONT LATIN_FONT   (font files, e.g. from fonts.py; writes the master and project files next to itself,
+                                      then run render.py and verify.py on this folder)
 """
 import json
 import os
+import sys
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageCms, ImageDraw, ImageFont
 
 here = os.path.dirname(os.path.abspath(__file__))
-FONT = "/System/Library/Fonts/Hiragino Sans GB.ttc"
-LATIN = "/System/Library/Fonts/HelveticaNeue.ttc"
+FONT, LATIN = sys.argv[1:3]
 
 w, h = 900, 760
 arr = np.full((h, w, 3), 236, np.uint8)
@@ -35,8 +36,7 @@ boxes = []
 for pos, text, f, color in lines:
     d.text(pos, text, font=f, fill=color)
     boxes.append([round(v) for v in d.textbbox(pos, text, font=f)])
-with open("/System/Library/ColorSync/Profiles/Display P3.icc", "rb") as f:
-    img.save(os.path.join(here, "master.webp"), quality=90, icc_profile=f.read())
+img.save(os.path.join(here, "master.webp"), quality=90, icc_profile=ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes())
 
 
 def dump(name, obj):
@@ -48,7 +48,7 @@ dump("project.json", dict(master="master.webp", source_language="zh-Hans", targe
                           review_confirmed="synthetic test"))
 dump("styles.json", {
     "message": dict(font=LATIN, k=1.1, mode="container", align="left", line_height=1.3, pad=8, grow=3),
-    "heading": dict(font=LATIN, font_index=1, k=1.1, polarity="light", pad=8, grow=3, detect={"window": 91}),
+    "heading": dict(font=LATIN, k=1.1, polarity="light", pad=8, grow=3, detect={"window": 91}),
 })
 dump("items.json", [
     dict(id=1, source="这个功能今天下午就能上线，你先看看效果", style="message", action="translate", origin="inferred",

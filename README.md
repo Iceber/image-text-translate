@@ -2,7 +2,7 @@
 
 English | [简体中文](README.zh-CN.md)
 
-An [Agent Skill](https://agentskills.io/specification) that translates the text inside a single image (a map, poster, comic page or screenshot), keeps the original layout, and writes an image with the same specification as the master. macOS only. The skill's own instructions are written in Chinese.
+An [Agent Skill](https://agentskills.io/specification) that translates text in a single image, keeps its layout and pixel specifications, and delivers a lossless PNG or, for CMYK, TIFF. It supports macOS, Linux, and Windows; it has been tested on macOS (Apple Silicon) and Linux x86_64 (Debian 13). The skill's own instructions are written in Chinese.
 
 ## Examples
 
@@ -51,13 +51,15 @@ ln -s "$SKILL" ~/.copilot/skills/image-text-translate    # VS Code Copilot
 
 ## Runtime and file locations
 
-Dependencies, the model and the project files of each image all live outside the skill directory:
+Packages, models and the project files of each image all live outside the skill directory, and nothing is downloaded before you agree: the skill first reports what is missing and how large it is.
 
 | What | Where |
 |---|---|
-| Python dependencies | The scripts run with `uv run`, and [uv](https://docs.astral.sh/uv/) installs their dependencies into its own cache. Python 3.12 or newer is required |
-| Inpainting model (196 MB, downloaded on demand) | `~/.cache/image-text-translate/`; set the environment variable `ITT_HOME` to put it elsewhere |
+| Python packages | The scripts run with `uv run --offline`; [uv](https://docs.astral.sh/uv/) keeps their packages in its own cache |
+| Inpainting model (196 MB) and PaddleOCR models, each only when needed | `~/.cache/image-text-translate/`; set the environment variable `ITT_HOME` to put them elsewhere |
 | Item list, intermediate results and output of each image | `image-text-translate/<master name>/` in the user's workspace. `work/` can be deleted and rebuilt at any time, `out/` holds the output |
+
+You choose how the text in the image is recognised: another OCR skill or tool available in the session, the built-in Apple Vision engine (macOS only), or the built-in PaddleOCR engine with several model sets. When there is more than one option the skill asks, and it can remember your choice.
 
 Uninstall: remove the symlinks and `~/.cache/image-text-translate/`. `uv cache clean` removes the dependencies from uv's cache; it clears the whole uv cache.
 
@@ -71,7 +73,9 @@ Both ways work in all three tools:
   - Claude Code: type `/image-text-translate`, optionally followed by the image path and the target language.
   - VS Code Copilot: type `/image-text-translate` in the chat box.
 
-If a newly installed skill does not show up, start a new session or restart the tool. The skill first asks for the master image, the target language and a few other things, and stops for you to review the translation list before it changes any image.
+If a newly installed skill does not show up, start a new session or restart the tool. The skill first asks for the master image, the target language, how to recognise the text and a few other things, asks before it downloads anything, and stops for you to review the translation list before it changes any image.
+
+For supported unsigned 16-bit masters, the skill warns that conversion to 8-bit loses precision and waits for your confirmation before continuing. Other high-bit-depth formats are not automatically converted.
 
 ## Validate against the specification
 
@@ -81,8 +85,12 @@ uvx --from "git+https://github.com/agentskills/agentskills#subdirectory=skills-r
 
 ## Smoke test
 
+`prepare.py install` is the only command that downloads; `status` shows how much. The two fonts below are macOS paths: on other systems pass a font with Chinese glyphs and a Latin one, which `fonts.py` lists.
+
 ```sh
 S=skills/image-text-translate/scripts
-$S/fetch_model.sh
-uv run trials/smoke/make.py && uv run $S/render.py trials/smoke && uv run $S/verify.py trials/smoke
+uv run --offline $S/prepare.py status
+uv run --offline $S/prepare.py install core
+uv run --offline trials/smoke/make.py "/System/Library/Fonts/Hiragino Sans GB.ttc" /System/Library/Fonts/HelveticaNeue.ttc
+uv run --offline $S/render.py trials/smoke && uv run --offline $S/verify.py trials/smoke
 ```

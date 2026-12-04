@@ -6,16 +6,22 @@
 import argparse
 import glob
 import os
+import sys
 
 from PIL import ImageFont
 
-DIRS = ("/System/Library/Fonts", "/Library/Fonts", os.path.expanduser("~/Library/Fonts"),
-        "/System/Library/AssetsV2/com_apple_MobileAsset_Font7")
+import runtime  # UTF-8 output
+
+DIRS = {
+    "darwin": ("/System/Library/Fonts", "/Library/Fonts", "~/Library/Fonts", "/System/Library/AssetsV2/com_apple_MobileAsset_Font7"),
+    "linux": ("/usr/share/fonts", "/usr/local/share/fonts", "~/.local/share/fonts", "~/.fonts"),
+    "win32": (r"%WINDIR%\Fonts", r"%LOCALAPPDATA%\Microsoft\Windows\Fonts"),
+}
 ap = argparse.ArgumentParser(description=__doc__)
 ap.add_argument("part", nargs="*", help="part of a font name, in any case; without any, every font is listed")
 wanted = [p.lower() for p in ap.parse_args().part]
-for folder in DIRS:
-    for path in sorted(glob.glob(os.path.join(folder, "**", "*.[to]t[fc]"), recursive=True)):
+for folder in DIRS[sys.platform]:
+    for path in sorted(glob.glob(os.path.join(os.path.expandvars(os.path.expanduser(folder)), "**", "*.[to]t[fc]"), recursive=True)):
         for index in range(64):
             try:
                 name = " ".join(n or "" for n in ImageFont.truetype(path, 20, index=index).getname())

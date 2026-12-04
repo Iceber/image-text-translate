@@ -12,11 +12,11 @@ from PIL import Image, ImageDraw, ImageFont
 
 from common import load, open_master, result_path
 
-LABEL_FONT = "/System/Library/Fonts/Helvetica.ttc"
 ACTION_COLOR = {"translate": (0, 170, 60), "keep": (120, 120, 120), "pending": (255, 100, 0)}
 
 
 def tiles(img, prefix, tile, scale):
+    os.makedirs(os.path.dirname(prefix) or ".", exist_ok=True)
     step = tile - 60
     for r, y in enumerate(range(0, max(img.height - 60, 1), step)):
         for c, x in enumerate(range(0, max(img.width - 60, 1), step)):
@@ -56,7 +56,7 @@ def preview(root):
     for it in items:
         color = ACTION_COLOR[it["action"]]
         size = max(14, min(40, round(0.8 * min(b[3] - b[1] for b in it["boxes"]))))
-        font = ImageFont.truetype(LABEL_FONT, size)
+        font = ImageFont.load_default(size)
         for b in it["boxes"]:
             d.rectangle((b[0] - 2, b[1] - 2, b[2] + 2, b[3] + 2), outline=color, width=max(2, size // 10))
         x, y = min(b[0] for b in it["boxes"]), min(b[1] for b in it["boxes"])
@@ -65,6 +65,7 @@ def preview(root):
         d.text((x - w - 5, y - 1), str(it["id"]), font=font, fill="white")
     path = os.path.join(root, "work", "preview")
     if max(img.size) <= 2600:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
         img.save(path + ".jpg", quality=92)
         print(path + ".jpg", img.size)
     else:
@@ -85,7 +86,7 @@ def compare(root, ids):
         pair = Image.fromarray(np.vstack([rgb[y0:y1, x0:x1], after[y0:y1, x0:x1]]))
         scale = min(3.0, max(1.0, 160 / pair.height))
         pair = pair.resize((round(pair.width * scale), round(pair.height * scale)), Image.LANCZOS)
-        ImageDraw.Draw(pair).text((3, 2), str(it["id"]), font=ImageFont.truetype(LABEL_FONT, 16), fill="magenta")
+        ImageDraw.Draw(pair).text((3, 2), str(it["id"]), font=ImageFont.load_default(16), fill="magenta")
         parts.append(pair)
     for n in range(0, len(parts), 40):
         sheet(parts[n:n + 40], os.path.join(root, "work", f"compare_{n // 40}.jpg"))

@@ -6,16 +6,18 @@
 
 | 字段 | 说明 |
 |---|---|
-| `master` | 母版文件，相对项目目录的路径。支持 RGB、RGBA、CMYK、灰度，每通道 8 位 |
+| `master` | 母版文件，相对项目目录的路径。支持 RGB、RGBA、CMYK、灰度；可读取的无符号 16 位需经用户确认后转为 8 位，其他高位深格式暂不自动转换 |
 | `source_language`、`target_language` | 语言代码。`target_language` 会用在成品文件名里 |
 | `context.subject` | 图片是什么：作品、产品、出处 |
 | `context.references` | 翻译时可检索的资料：链接、术语表、用户给的说明 |
 | `context.notes` | 语气、受众、译名约定；用户没给资料时写你看图的判断 |
 | `keep_rules` | 用户给的不译规则，每条一句话 |
 | `exports` | 额外导出，见下 |
+| `ocr` | 用户选定的识别方式：`method`（`vision`、`paddle:模型组` 或其他工具的名字）和 `decided`（日期和确认方式） |
+| `bit_depth_conversion_confirmed` | 用户同意将高位深母版转换为 8 位后，填写 `master.py` 检查得到的母版 SHA-256；母版变化时需重新确认 |
 | `review_confirmed` | 用户确认清单后才写：日期和确认方式。没有这一项 `render.py` 不运行 |
 
-`exports` 的每一项：`name`（不带目录的文件名，扩展名决定格式）必填；`profile`（`"sRGB"` 或 ICC 文件路径）、`size`（`[宽, 高]`）、`quality`（1–100）可选。只有 `name` 且扩展名与无损结果相同时直接复制。
+`exports` 的每一项：`name`（不带目录的文件名，扩展名决定格式，可用 `.png`、`.jpg`、`.tif`、`.webp`、`.bmp`）必填；`profile`（`"sRGB"` 或 ICC 文件路径）、`size`（`[宽, 高]`）、`quality`（1–100）可选。质量不写时 JPEG 用 95，WebP 用 90；显式指定时使用指定值。JPEG 启用优化编码；不同编码器的相同质量值不一定对应相同画质或文件大小。只有 `name` 且扩展名与无损结果相同时直接复制。
 
 ## ocr.json
 
@@ -32,9 +34,9 @@
 | `blocks[].quad` | 四个角点，从文字的左上角起顺时针 |
 | `blocks[].confidence` | 0–1，引擎不提供时填 1 |
 | `blocks[].direction` | `horizontal` 或 `vertical` |
-| `blocks[].source` | 引擎名；目视补上的填 `visual` |
+| `blocks[].source` | 识别方式：`apple-vision`、`paddle:识别模型名`，或其他工具的名字；目视补上的填 `visual` |
 
-任何引擎、skill 或 agent 写出这个格式并通过 `items.py check-ocr` 即可接入。
+任何工具的结果整理成这个格式并通过 `items.py check-ocr` 即可接入，做法见 [ocr.md](./ocr.md)。
 
 ## items.json
 

@@ -1,15 +1,18 @@
 """Project files, the master image and text detection, shared by the other scripts."""
+import io
 import json
 import os
-import subprocess
 import sys
 
 import cv2
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageCms
+
+import runtime  # UTF-8 output
+from master import convertible, digest, inspect
 
 Image.MAX_IMAGE_PIXELS = None
-SRGB_ICC = "/System/Library/ColorSync/Profiles/sRGB Profile.icc"
+SRGB = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB"))
 # every length is in master pixels; k = target font size / glyph height of the original text
 STYLE_DEFAULTS = dict(
     font_index=0, k=1.0, polarity="dark", detect={}, drop_border=True, erase="auto", grow=2, shadow_grow=0, pad=4,
@@ -29,18 +32,52 @@ def load(root):
 
 def result_path(root):
     """The lossless result of the last build; exits when nothing has been built yet."""
-    for ext in (".tif", ".png"):
-        path = os.path.join(root, "work", "result" + ext)
-        if os.path.exists(path):
-            return path
+    with open(os.path.join(root, "project.json"), encoding="utf-8") as f:
+        master = json.load(f)["master"]
+    with Image.open(os.path.join(root, master)) as src:
+        ext = ".tif" if src.mode == "CMYK" else ".png"
+    path = os.path.join(root, "work", "result" + ext)
+    if os.path.exists(path):
+        return path
     sys.exit(f"nothing built in {root} yet: run render.py first")
+
+
+def profile(im):
+    """The ICC profile an image carries; sRGB when it has none."""
+    data = im.info.get("icc_profile")
+    return ImageCms.ImageCmsProfile(io.BytesIO(data)) if data else SRGB
+
+
+def to_profile(im, target):
+    """im converted from its own profile to the target one, which the result then carries."""
+    space = target.profile.xcolor_space.strip()
+    mode = "RGBA" if space == "RGB" and im.mode == "RGBA" else {"RGB": "RGB", "CMYK": "CMYK", "GRAY": "L"}[space]
+    # perceptual towards print, relative colorimetric back to a display: the choices closest to what macOS ColorSync makes
+    intent = ImageCms.Intent.PERCEPTUAL if mode == "CMYK" else ImageCms.Intent.RELATIVE_COLORIMETRIC
+    out = ImageCms.profileToProfile(im, profile(im), target, renderingIntent=intent, outputMode=mode)
+    out.info["icc_profile"] = target.tobytes()
+    return out
 
 
 def open_master(root, conf):
     """The master, its pixels as stored (H, W, C) and an RGB view of them for detection and inpainting."""
     path = os.path.join(root, conf["master"])
     src = Image.open(path)
+    bits = inspect(src)
+    rawmode = src.tile[0].args if src.format == "PNG" and src.tile else ""
+    if bits > 8:
+        print(f"warning: {bits}-bit master; conversion to 8-bit loses precision.", file=sys.stderr)
+        if not convertible(src, bits):
+            sys.exit(f"unsupported {bits}-bit master: automatic conversion is unsupported for this pixel format")
+        if conf.get("bit_depth_conversion_confirmed") != digest(path):
+            sys.exit("user confirmation required: inspect the master and record its SHA-256 in bit_depth_conversion_confirmed")
     native = np.asarray(src)
+    if bits == 16 and (src.mode.startswith("I;16") or rawmode.startswith("LA;16")):
+        converted = Image.fromarray((native >> 8).astype(np.uint8), "L") if src.mode.startswith("I;16") else src.convert("LA")
+        converted.info = src.info.copy()
+        converted.format = src.format
+        src = converted
+        native = np.asarray(src)
     if src.mode not in ("RGB", "RGBA", "CMYK", "L", "LA") or native.dtype != np.uint8:
         sys.exit(f"unsupported master pixel format: {src.mode} {native.dtype}")
     if native.ndim == 2:
@@ -48,11 +85,7 @@ def open_master(root, conf):
     if src.mode == "CMYK":
         if not src.info.get("icc_profile"):
             sys.exit("CMYK master without an embedded ICC profile")
-        rgb_path = os.path.join(root, "work", "master_rgb.png")
-        if not os.path.exists(rgb_path) or os.path.getmtime(rgb_path) < os.path.getmtime(path):
-            os.makedirs(os.path.dirname(rgb_path), exist_ok=True)
-            subprocess.run(["sips", "-s", "format", "png", "-m", SRGB_ICC, path, "--out", rgb_path], check=True, capture_output=True)
-        rgb = np.asarray(Image.open(rgb_path).convert("RGB"))
+        rgb = np.asarray(to_profile(src, SRGB))
     elif src.mode in ("L", "LA"):
         rgb = np.repeat(native[..., :1], 3, axis=2)
     else:

@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.12"
-# dependencies = ["pillow==13.0.0"]
+# dependencies = ["pillow==13.0.0", "fonttools==4.69.1"]
 # ///
 """The item list (items.json), the single source of what gets changed on the image."""
 import argparse
@@ -8,7 +8,10 @@ import json
 import os
 import sys
 
-from PIL import Image, ImageFont
+from fontTools.ttLib import TTFont, TTLibError
+from PIL import Image
+
+import runtime  # UTF-8 output
 
 Image.MAX_IMAGE_PIXELS = None
 ACTIONS = ("translate", "keep", "pending")
@@ -94,12 +97,12 @@ def problems(root, conf, items, styles):
     W, H = Image.open(os.path.join(root, conf["master"])).size
     glossary_path = os.path.join(root, "glossary.json")
     glossary = {k.lower(): v for k, v in read(glossary_path).items()} if os.path.exists(glossary_path) else {}
-    errors, warnings, seen = [], [], set()
+    errors, warnings, seen, glyphs = [], [], set(), {}
     for name, st in styles.items():
         try:
-            ImageFont.truetype(st["font"], 10, index=st.get("font_index", 0))
-        except (KeyError, OSError):
-            errors.append(f"style {name!r}: font {st.get('font')!r} cannot be loaded, look up its path and index with fonts.py")
+            glyphs[name] = TTFont(st["font"], fontNumber=st.get("font_index", 0), lazy=True).getBestCmap() or {}
+        except (KeyError, OSError, TTLibError):
+            errors.append(f"style {name!r}: font {st.get('font')!r} cannot be read, look up its path and index with fonts.py")
     for it in items:
         tag = f"item {it.get('id')} {it.get('source', '')[:24]!r}:"
         if not isinstance(it.get("id"), int) or not 0 < it["id"] < 65536 or it["id"] in seen:
@@ -115,6 +118,10 @@ def problems(root, conf, items, styles):
                 errors.append(f"{tag} translate without target")
             if it.get("style") not in styles:
                 errors.append(f"{tag} style {it.get('style')!r} is not in styles.json")
+            elif it["style"] in glyphs:
+                absent = sorted({ch for ch in it.get("target") or "" if not ch.isspace() and ord(ch) not in glyphs[it["style"]]})
+                if absent:
+                    errors.append(f"{tag} the font of style {it['style']!r} has no glyph for {''.join(absent)!r}")
             if not it.get("glyph_px") and not it.get("layout", {}).get("size"):
                 errors.append(f"{tag} needs glyph_px (height of the original glyphs) or layout.size")
             if it.get("origin") not in ORIGINS:
